@@ -131,7 +131,7 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbfe0f2, 40, 130);
 
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 400);
-camera.position.set(-1.5, 1.5, 15);
+camera.position.set(-2.5, 1.5, 20);
 camera.lookAt(3, 1.5, 0);
 
 // ---------- lights ----------
@@ -278,22 +278,27 @@ const wingMat  = new THREE.MeshStandardMaterial({ color: 0xf4b400, roughness: 0.
 // ---------- pipes pool ----------
 const pipeMat = new THREE.MeshStandardMaterial({ color: 0x35b04a, roughness: 0.55, metalness: 0.05 });
 const capMat  = new THREE.MeshStandardMaterial({ color: 0x2c9440, roughness: 0.5, metalness: 0.05 });
-function makePipeSegment(h) {
+const PIPE_TOP = 14;      // world-Y the top pipe's mouth can never exceed reaching up to
+const PIPE_BOT = -8;      // world-Y the bottom pipe reaches down to (into the water)
+const CAP_H = 0.7;
+// A pipe segment = one tall cylinder body + a wider cap ring at its MOUTH end.
+// mouthUp=true  -> segment hangs from above, mouth (cap) faces DOWN at the gap.
+// mouthUp=false -> segment rises from below, mouth (cap) faces UP at the gap.
+function makePipeSegment(mouthUp) {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(PIPE_R, PIPE_R, h, 28, 1), pipeMat);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(PIPE_R, PIPE_R, 1, 28, 1), pipeMat);
   body.castShadow = true; body.receiveShadow = true; g.add(body);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(PIPE_R*1.22, PIPE_R*1.22, 0.7, 28, 1), capMat);
-  cap.castShadow = true; g.userData.cap = cap; g.add(cap);
-  g.userData.body = body;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(PIPE_R*1.22, PIPE_R*1.22, CAP_H, 28, 1), capMat);
+  cap.castShadow = true; cap.receiveShadow = true; g.add(cap);
+  g.userData = { body, cap, mouthUp };
   return g;
 }
 const pipes = [];
 function makePipePair() {
   const grp = new THREE.Group();
-  const topH = 26, botH = 26;
-  const top = makePipeSegment(topH); grp.add(top);
-  const bot = makePipeSegment(botH); grp.add(bot);
-  grp.userData = { top, bot, topH, botH, gapY: 0, passed: false };
+  const top = makePipeSegment(false); grp.add(top);  // hangs down, mouth faces down
+  const bot = makePipeSegment(true);  grp.add(bot);  // rises up, mouth faces up
+  grp.userData = { top, bot, gapY: 0, passed: false };
   grp.visible = false;
   scene.add(grp);
   pipes.push(grp);
@@ -301,17 +306,26 @@ function makePipePair() {
 }
 for (let i = 0; i < 6; i++) makePipePair();
 
+// Fit one segment between [yMouth, yFar]. Cap sits flush at the mouth; body fills the rest.
+function fitSegment(seg, yMouth, yFar, capFacesDown) {
+  const { body, cap } = seg.userData;
+  const h = Math.abs(yFar - yMouth);
+  body.scale.y = h;
+  body.position.y = (yMouth + yFar) / 2;
+  // cap sits just inside the mouth so its outer rim reads as the pipe lip
+  cap.position.y = yMouth + (capFacesDown ? -CAP_H/2 : CAP_H/2);
+}
+
 function placePipe(grp, x) {
-  const gapY = THREE.MathUtils.randFloat(-3.2, 4.2);
-  const { top, bot, topH, botH } = grp.userData;
+  const gapY = THREE.MathUtils.randFloat(-3.0, 4.0);
+  const { top, bot } = grp.userData;
   grp.userData.gapY = gapY;
   grp.userData.passed = false;
   grp.position.x = x;
-  // top pipe: bottom edge at gapY + GAP/2
-  top.position.y = gapY + GAP/2 + topH/2;
-  top.userData.cap.position.y = -topH/2 + 0.35;
-  bot.position.y = gapY - GAP/2 - botH/2;
-  bot.userData.cap.position.y = botH/2 - 0.35;
+  const topMouth = gapY + GAP/2;   // top pipe mouth (faces down)
+  const botMouth = gapY - GAP/2;   // bottom pipe mouth (faces up)
+  fitSegment(top, topMouth, PIPE_TOP, true);   // from mouth up to ceiling
+  fitSegment(bot, botMouth, PIPE_BOT, false);  // from mouth down to water
   grp.visible = true;
 }
 
@@ -493,7 +507,7 @@ function animate() {
   sun.target.updateMatrixWorld();
 
   // camera shake on death
-  let camX = -1.5, camY = 1.5 + bird.position.y*0.08;
+  let camX = -2.5, camY = 1.5 + bird.position.y*0.08;
   if (shake > 0) {
     shake = Math.max(0, shake - dt*2.5);
     camX += (Math.random()-0.5)*shake*0.8;
