@@ -100,6 +100,21 @@ const bestEl = document.getElementById('best');
 const bestCard = document.getElementById('bestcard');
 const fpsEl = document.getElementById('fps');
 
+// ---------- webgl support check ----------
+(function(){
+  try {
+    const c = document.createElement('canvas');
+    if (!(c.getContext('webgl2') || c.getContext('webgl'))) throw 0;
+  } catch(e) {
+    overlay.classList.remove('hidden');
+    document.querySelector('#overlay h1').textContent = 'FLAPPY 3D';
+    document.querySelector('#overlay .sub').textContent = 'WebGL not available on this browser \uD83D\uDE22';
+    const cta = document.getElementById('cta'); if (cta) cta.style.display = 'none';
+    document.querySelector('.hint').textContent = 'Try Chrome/Safari with hardware acceleration enabled.';
+    throw new Error('WebGL unsupported');
+  }
+})();
+
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 let PR = Math.min(window.devicePixelRatio || 1, 2);
